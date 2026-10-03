@@ -6,7 +6,9 @@ Install it on each PC and open it. PCs on the same network find each other autom
 
 ![WiFile: the shared folder on the left, chat on the right](assets/screenshot.png)
 
-**[Download the latest installer](https://github.com/shahind/WiFile/releases/latest)**
+<a href="https://apps.microsoft.com/detail/XP99DGK872ZSBX"><img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Get it from Microsoft" width="200"></a>
+
+**[Get WiFile from the Microsoft Store](https://apps.microsoft.com/detail/XP99DGK872ZSBX)** (one-click install, no setup wizard), or **[download the latest installer](https://github.com/shahind/WiFile/releases/latest)**.
 
 ## What you get
 
@@ -48,9 +50,19 @@ Whatever you put here appears on every other PC running WiFile. Changes, renames
 - All PCs on the same network or subnet. Guest Wi-Fi with "client isolation" blocks PC-to-PC traffic, which no LAN app can get around.
 - The installer adds one Windows Firewall rule for `WiFile.exe`. That's why it asks for admin once.
 
+### Silent install
+
+The installer can run without any wizard, for the Microsoft Store, scripted or IT deployments:
+
+```powershell
+WiFile-Setup-<version>.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-
+```
+
+Windows still shows its admin (UAC) prompt once, because of the firewall rule. A silent update restarts WiFile if it was running.
+
 ### "Windows protected your PC" when installing
 
-The installer isn't code-signed yet, so Microsoft Defender SmartScreen warns about it after a download. It's safe to continue: click **More info**, then **Run anyway**. You can also right-click the downloaded file, choose **Properties**, tick **Unblock** and click OK.
+Installing from the [Microsoft Store](https://apps.microsoft.com/detail/XP99DGK872ZSBX) avoids this warning. The installer from GitHub isn't code-signed yet, so Microsoft Defender SmartScreen warns about it after a download. It's safe to continue: click **More info**, then **Run anyway**. You can also right-click the downloaded file, choose **Properties**, tick **Unblock** and click OK.
 
 Once WiFile runs on one PC, send the installer to the others through WiFile's chat. Files received over WiFile don't carry the "downloaded from the internet" mark, so they open without the warning.
 

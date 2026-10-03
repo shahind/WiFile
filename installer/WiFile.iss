@@ -1,6 +1,6 @@
 ; WiFile installer (Inno Setup 6)
 #ifndef AppVersion
-  #define AppVersion "1.2.1"
+  #define AppVersion "1.2.2"
 #endif
 
 [Setup]
@@ -41,6 +41,11 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 CloseApplications=force
 RestartApplications=no
+; Silent install (used by the Microsoft Store "Install" button):
+;   WiFile-Setup-<version>.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-
+; No page, prompt or message box is shown; the only dialog is Windows' own UAC prompt.
+RestartIfNeededByRun=no
+SetupLogging=yes
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -63,6 +68,8 @@ Name: "{autodesktop}\WiFile"; Filename: "{app}\WiFile.exe"; Tasks: desktopicon
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""WiFile"""; Flags: runhidden; StatusMsg: "Configuring Windows Firewall..."
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""WiFile"" dir=in action=allow program=""{app}\WiFile.exe"" enable=yes profile=any"; Flags: runhidden; StatusMsg: "Configuring Windows Firewall..."
 Filename: "{app}\WiFile.exe"; Description: "Start WiFile now"; Flags: nowait postinstall skipifsilent runasoriginaluser
+; A silent update (e.g. from the Microsoft Store) restarts WiFile if it was running before.
+Filename: "{app}\WiFile.exe"; Flags: nowait runasoriginaluser; Check: RestartAfterSilentUpdate
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/f /im WiFile.exe"; Flags: runhidden; RunOnceId: "KillApp"
@@ -73,6 +80,9 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueName: "WiFile"; ValueType: none; Flags: uninsdeletevalue dontcreatekey
 
 [Code]
+var
+  WasRunning: Boolean;
+
 function IsDotNet48Installed(): Boolean;
 var
   release: Cardinal;
@@ -85,8 +95,8 @@ begin
   Result := True;
   if not IsDotNet48Installed() then
   begin
-    MsgBox('WiFile needs .NET Framework 4.8, which is included with Windows 10 (May 2019 update or newer) and Windows 11.' + #13#10 +
-           'Please run Windows Update and try again.', mbError, MB_OK);
+    SuppressibleMsgBox('WiFile needs .NET Framework 4.8, which is included with Windows 10 (May 2019 update or newer) and Windows 11.' + #13#10 +
+           'Please run Windows Update and try again.', mbError, MB_OK, IDOK);
     Result := False;
   end;
 end;
@@ -96,6 +106,12 @@ var
   code: Integer;
 begin
   // Stop a running copy (it lives in the tray) so the exe can be replaced.
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im WiFile.exe', '', SW_HIDE, ewWaitUntilTerminated, code);
+  // taskkill exits with 0 only when it actually stopped a process.
+  WasRunning := Exec(ExpandConstant('{sys}\taskkill.exe'), '/f /im WiFile.exe', '', SW_HIDE, ewWaitUntilTerminated, code) and (code = 0);
   Result := '';
+end;
+
+function RestartAfterSilentUpdate(): Boolean;
+begin
+  Result := WizardSilent() and WasRunning;
 end;
