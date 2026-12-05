@@ -69,6 +69,7 @@ namespace WiFile.Linux
             AppBuilder.Configure<App>()
                 .UseX11()
                 .UseSkia()
+                .UseHarfBuzz()
                 .With(new X11PlatformOptions { WmClass = "WiFile" })
                 .LogToTrace();
 
