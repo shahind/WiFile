@@ -161,7 +161,7 @@ static class Program
         return n;
     }
 
-    static string P(WiFileNode n, string rel) => Path.Combine(n.Config.SharedDir, rel);
+    static string P(WiFileNode n, string rel) => Path.Combine(n.Config.SharedDir, rel.Replace('\\', Path.DirectorySeparatorChar));
 
     static string Read(WiFileNode n, string rel)
     {

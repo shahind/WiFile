@@ -189,6 +189,40 @@ check("chat reaches firewalled node", timeout: 30) { rgate.lock(); defer { rgate
 d.stop()
 
 for n in nodes { n.stop() }
+
+// 12. interoperability with the C# engine (the code the Windows and Linux apps run).
+// Set WIFILE_INTEROP to a command that starts it, e.g. "dotnet src/WiFile.Linux/bin/Release/net10.0/WiFile.dll".
+if let cmd = ProcessInfo.processInfo.environment["WIFILE_INTEROP"] {
+    let dir = (base as NSString).appendingPathComponent("dotnet")
+    let proc = Process()
+    proc.executableURL = URL(fileURLWithPath: "/bin/sh")
+    proc.arguments = ["-c", "exec \(cmd) --headless --profile interop --shared \(dir)/shared --data \(dir)/data --downloads \(dir)/received"
+                      + " --udp 47202 --tcp 0 --no-broadcast --peer 127.0.0.1:47201 --name DotNet --echo"]
+    proc.standardOutput = FileHandle(forWritingAtPath: "/dev/null")
+    try! proc.run()
+    let e = makeNode(0, [47201, 47202])
+    try! e.start()
+    let shared = dir + "/shared"
+    check("C# node discovered", timeout: 20) { e.peers.contains { $0.name == "DotNet" } }
+    write(e, "from-swift.txt", "hello from the Mac")
+    check("Mac -> C# file") { (try? String(contentsOfFile: shared + "/from-swift.txt", encoding: .utf8)) == "hello from the Mac" }
+    try! fm.createDirectory(atPath: shared + "/Ünïcödé folder", withIntermediateDirectories: true)
+    try! "hello from C#".write(toFile: shared + "/Ünïcödé folder/from-dotnet.txt", atomically: false, encoding: .utf8)
+    check("C# -> Mac file") { read(e, "Ünïcödé folder/from-dotnet.txt") == "hello from C#" }
+    fm.createFile(atPath: P(e, "big.bin"), contents: big.prefix(20_000_000))
+    check("Mac -> C# 20 MB file", timeout: 30) { fm.contents(atPath: shared + "/big.bin") == big.prefix(20_000_000) }
+    try! fm.removeItem(atPath: shared + "/from-swift.txt")
+    check("C# delete reaches Mac") { !exists(e, "from-swift.txt") }
+    var echoes: [String] = []
+    e.chat.messageReceived = { m in rgate.lock(); echoes.append(m.text ?? ""); rgate.unlock() }
+    let dotnetId = e.peers.first { $0.name == "DotNet" }?.id
+    let hi = e.chat.sendText("ping ✓", to: dotnetId)
+    check("chat both ways with C#") { rgate.lock(); defer { rgate.unlock() }; return echoes.contains("echo: ping ✓") && hi.status == "Delivered" }
+    e.stop()
+    proc.terminate()
+    proc.waitUntilExit()
+}
+
 print(failures == 0 ? "\nALL TESTS PASSED" : "\n\(failures) TEST(S) FAILED")
 try? fm.removeItem(atPath: base)
 exit(failures == 0 ? 0 : 1)

@@ -157,9 +157,9 @@ namespace WiFile.Core
             {
                 try
                 {
-                    var from = new IPEndPoint(IPAddress.Any, 0);
-                    var data = _udp.Receive(ref from);
-                    Handle(data, from);
+                    // Async receive, so closing the socket ends it on every OS.
+                    var r = _udp.ReceiveAsync().GetAwaiter().GetResult();
+                    Handle(r.Buffer, r.RemoteEndPoint);
                 }
                 catch (ObjectDisposedException) { break; }
                 catch (SocketException) { if (!_running) break; }

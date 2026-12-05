@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- WiFile for Linux: the same engine as Windows (src/WiFile/Core) with an Avalonia UI. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>WiFile</AssemblyName>
+    <RootNamespace>WiFile.Linux</RootNamespace>
+    <Version>1.2.2</Version>
+    <Product>WiFile</Product>
+    <Description>WiFile - share files and chat with computers on the same Wi-Fi</Description>
+    <Copyright>Copyright (C) 2026 shahin. Licensed under the GNU GPL v3.</Copyright>
+    <!-- No ICU dependency: runs on any distribution without extra packages. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <DebugType>none</DebugType>
+    <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
+    <!-- Avalonia 11.3 marks the drag/drop and clipboard APIs obsolete in favour of 12-style ones; they still work. -->
+    <NoWarn>$(NoWarn);CS0618</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\WiFile\Core\**\*.cs" Link="Core\%(RecursiveDir)%(Filename)%(Extension)" />
+    <AvaloniaResource Include="..\..\assets\WiFile-256.png" Link="Assets\WiFile-256.png" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
+  </ItemGroup>
+</Project>
