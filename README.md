@@ -94,7 +94,9 @@ WiFile runs on Linux as an AppImage (x86_64 and arm64), with the same engine as 
 - The first run adds WiFile to your applications menu and starts it at login; both can be turned off in the `⋯` menu.
 - The shared folder is `~/WiFile`, and received chat files go to `~/Downloads/WiFile`. Files removed or overwritten by another computer go to the desktop Trash.
 - Closing the window keeps WiFile syncing. Reopen it from the tray icon (on GNOME this needs the AppIndicator extension) or by launching it again.
-- If a firewall is on, allow WiFile's ports: `sudo ufw allow 45877/udp && sudo ufw allow 45878/tcp`.
+- If a firewall (firewalld or ufw) blocks WiFile, the app shows an **Allow WiFile** button. It opens the ports after asking for your password. It's also in the **⋯** menu. To do it by hand:
+  - ufw (Ubuntu, Mint): `sudo ufw allow 45877/udp && sudo ufw allow 45878/udp && sudo ufw allow 45878/tcp`
+  - firewalld (Fedora, openSUSE): `sudo firewall-cmd --permanent --add-port=45877/udp --add-port=45878/udp --add-port=45878/tcp && sudo firewall-cmd --reload`
 - **Headless:** on a server, NAS or Raspberry Pi without a desktop, run `./WiFile-*.AppImage --headless` to sync `~/WiFile` and log received chat to the terminal. Options: `--shared DIR`, `--downloads DIR`, `--name NAME`.
 
 Linux file systems are case-sensitive but Windows and macOS aren't, so don't keep two files whose names differ only in case (`a.txt` and `A.txt`) in the shared folder.

@@ -67,7 +67,8 @@ namespace WiFile.Linux
 
         public static AppBuilder BuildAvaloniaApp() =>
             AppBuilder.Configure<App>()
-                .UsePlatformDetect()
+                .UseX11()
+                .UseSkia()
                 .With(new X11PlatformOptions { WmClass = "WiFile" })
                 .LogToTrace();
 

@@ -276,27 +276,56 @@ namespace WiFile.Core
             }
         }
 
+        IEnumerable<string> ReceiveDirs()
+        {
+            yield return ReceiveDir;
+            yield return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WiFile", "Received");
+            yield return Path.Combine(Path.GetTempPath(), "WiFile-" + Environment.UserName, "Received");
+        }
+
         public void Receive(NetworkStream s, Dictionary<string, object> h)
         {
             var m = ChatMessage.FromWire(h["msg"] as Dictionary<string, object>);
             long len = h.Long("len");
             if (m.FileName != null)
             {
-                Directory.CreateDirectory(ReceiveDir);
-                string dest, part;
-                lock (_gate)
+                var name = PathUtil.SafeFileName(m.FileName);
+                string dest = null, part = null;
+                FileStream fs = null;
+                Exception failure = null;
+                // The receive folder can be unusable (for example left owned by root after running as
+                // root once): then fall back to another folder instead of dropping the transfer.
+                foreach (var dir in ReceiveDirs())
                 {
-                    var name = PathUtil.SafeFileName(m.FileName);
-                    dest = PathUtil.UniquePath(ReceiveDir, name);
-                    for (int i = 1; _receiving.Contains(dest); i++)
-                        dest = PathUtil.UniquePath(ReceiveDir, $"{Path.GetFileNameWithoutExtension(name)} ({i}){Path.GetExtension(name)}");
-                    _receiving.Add(dest); // reserve the name while bytes arrive
-                    part = dest + ".wifile-part";
+                    try
+                    {
+                        Directory.CreateDirectory(dir);
+                        lock (_gate)
+                        {
+                            dest = PathUtil.UniquePath(dir, name);
+                            for (int i = 1; _receiving.Contains(dest); i++)
+                                dest = PathUtil.UniquePath(dir, $"{Path.GetFileNameWithoutExtension(name)} ({i}){Path.GetExtension(name)}");
+                            _receiving.Add(dest); // reserve the name while bytes arrive
+                        }
+                        part = dest + ".wifile-part";
+                        try { fs = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16); }
+                        catch { lock (_gate) _receiving.Remove(dest); throw; }
+                        if (dir != ReceiveDir) Log.Info($"chat: {ReceiveDir} is not writable; saving to {dir}");
+                        break;
+                    }
+                    catch (Exception ex) { failure = ex; fs = null; }
+                }
+                if (fs == null)
+                {
+                    // Nowhere to write: read the bytes anyway so the sender gets a clear answer.
+                    Log.Error("chat: cannot save " + name, failure);
+                    Wire.Copy(s, Stream.Null, len);
+                    Wire.Send(s, new Dictionary<string, object> { ["ok"] = false, ["err"] = "Cannot save the file: " + failure?.Message });
+                    return;
                 }
                 try
                 {
-                    using (var fs = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
-                        Wire.Copy(s, fs, len);
+                    using (fs) Wire.Copy(s, fs, len);
                     File.Move(part, dest);
                 }
                 catch

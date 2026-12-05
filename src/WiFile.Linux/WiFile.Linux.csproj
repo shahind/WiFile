@@ -19,13 +19,31 @@
     <!-- Avalonia 11.3 marks the drag/drop and clipboard APIs obsolete in favour of 12-style ones; they still work. -->
     <NoWarn>$(NoWarn);CS0618</NoWarn>
   </PropertyGroup>
+  <!-- Size: a self-contained .NET app carries its runtime, so cut everything WiFile doesn't use. -->
+  <PropertyGroup>
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>full</TrimMode>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <EventSourceSupport>false</EventSourceSupport>
+    <DebuggerSupport>false</DebuggerSupport>
+    <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
+    <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
+    <EnableUnsafeBinaryFormatterSerialization>false</EnableUnsafeBinaryFormatterSerialization>
+    <AutoreleasePoolSupport>false</AutoreleasePoolSupport>
+    <XmlResolverIsNetworkingEnabledByDefault>false</XmlResolverIsNetworkingEnabledByDefault>
+  </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\WiFile\Core\**\*.cs" Link="Core\%(RecursiveDir)%(Filename)%(Extension)" />
     <AvaloniaResource Include="..\..\assets\WiFile-256.png" Link="Assets\WiFile-256.png" />
+    <!-- Types the JSON serializer reads and writes by reflection: keep them whole when trimming. -->
+    <TrimmerRootDescriptor Include="TrimRoots.xml" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.3.23" />
-    <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
+    <!-- X11 + Skia only (Avalonia.Desktop would also bring the Windows and macOS back ends). -->
+    <PackageReference Include="Avalonia.X11" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Skia" Version="11.3.23" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
   </ItemGroup>
 </Project>
