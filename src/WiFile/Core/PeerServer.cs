@@ -43,7 +43,9 @@ namespace WiFile.Core
             {
                 try
                 {
-                    var c = _listener.AcceptTcpClient();
+                    // Async accept: closing the listener ends it on every OS (a blocking accept can't be
+                    // interrupted on macOS, which hangs Dispose).
+                    var c = _listener.AcceptTcpClientAsync().GetAwaiter().GetResult();
                     ThreadPool.QueueUserWorkItem(_ => Serve(c));
                 }
                 catch (ObjectDisposedException) { break; }

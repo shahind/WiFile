@@ -642,10 +642,39 @@ namespace WiFile.Core
                     };
                     if (SHFileOperation(ref op) == 0 && !Directory.Exists(path) && !File.Exists(path)) return;
                 }
+                else if (Environment.OSVersion.Platform == PlatformID.Unix && Directory.Exists(path))
+                {
+                    // Linux: the parked folder holds one item; put it in the freedesktop.org Trash.
+                    foreach (var item in Directory.EnumerateFileSystemEntries(path).ToList()) FreedesktopTrash(item);
+                }
             }
             catch { }
             TryDeleteDir(path);
             TryDelete(path);
+        }
+
+        /// <summary>Moves a file into ~/.local/share/Trash (the desktop Trash on Linux), if it's on the same disk.</summary>
+        static void FreedesktopTrash(string item)
+        {
+            var dataHome = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
+            if (string.IsNullOrEmpty(dataHome))
+                dataHome = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share");
+            var files = Path.Combine(dataHome, "Trash", "files");
+            var info = Path.Combine(dataHome, "Trash", "info");
+            Directory.CreateDirectory(files);
+            Directory.CreateDirectory(info);
+            var dest = PathUtil.UniquePath(files, Path.GetFileName(item));
+            var name = Path.GetFileName(dest);
+            File.WriteAllText(Path.Combine(info, name + ".trashinfo"),
+                "[Trash Info]\nPath=" + Uri.EscapeDataString(item).Replace("%2F", "/") + "\nDeletionDate=" + DateTime.Now.ToString("yyyy-MM-ddTHH:mm:ss") + "\n");
+            try
+            {
+                if (Directory.Exists(item)) Directory.Move(item, dest); else File.Move(item, dest);
+            }
+            catch
+            {
+                try { File.Delete(Path.Combine(info, name + ".trashinfo")); } catch { }
+            }
         }
 
         // ------------------------------------------------------------------

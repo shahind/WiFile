@@ -80,6 +80,25 @@ WiFile also runs on Macs (macOS 13 Ventura or later, Apple silicon and Intel). M
 
 **"WiFile can't be opened because Apple cannot check it"**: the DMG isn't signed with an Apple Developer ID yet. Right-click WiFile in Applications, choose **Open**, then **Open** again (or on macOS 15+, go to System Settings › Privacy & Security and click **Open Anyway**). As on Windows, a copy received through WiFile's chat doesn't carry the quarantine mark.
 
+## Linux
+
+WiFile runs on Linux as an AppImage (x86_64 and arm64), with the same engine as the Windows app, so Linux, Windows and Mac computers share one folder and one chat.
+
+- Download `WiFile-<version>-x86_64.AppImage` (or `-aarch64` for ARM, such as a Raspberry Pi 4/5) from the [latest release](https://github.com/shahind/WiFile/releases/latest), make it executable and run it:
+
+  ```bash
+  chmod +x WiFile-*.AppImage && ./WiFile-*.AppImage
+  ```
+
+  If it says FUSE is missing, install `fuse3` (`sudo apt install fuse3`), or run it with `--appimage-extract-and-run`.
+- The first run adds WiFile to your applications menu and starts it at login; both can be turned off in the `⋯` menu.
+- The shared folder is `~/WiFile`, and received chat files go to `~/Downloads/WiFile`. Files removed or overwritten by another computer go to the desktop Trash.
+- Closing the window keeps WiFile syncing. Reopen it from the tray icon (on GNOME this needs the AppIndicator extension) or by launching it again.
+- If a firewall is on, allow WiFile's ports: `sudo ufw allow 45877/udp && sudo ufw allow 45878/tcp`.
+- **Headless:** on a server, NAS or Raspberry Pi without a desktop, run `./WiFile-*.AppImage --headless` to sync `~/WiFile` and log received chat to the terminal. Options: `--shared DIR`, `--downloads DIR`, `--name NAME`.
+
+Linux file systems are case-sensitive but Windows and macOS aren't, so don't keep two files whose names differ only in case (`a.txt` and `A.txt`) in the shared folder.
+
 ## Security note
 
 Anyone on the same network who runs WiFile can read and change the shared folder and chat with you. That's the point of "no passwords", so use it on networks you trust (home, office, lab).
@@ -112,6 +131,12 @@ Run a second isolated instance on one PC for testing with `WiFile.exe --profile 
 ./mac/build.sh       # runs the end-to-end tests, builds a universal WiFile.app, writes dist/WiFile-<version>-mac.dmg
 ```
 
+**Linux** (needs the .NET SDK 10+ and `squashfs-tools`; works on Linux or macOS):
+
+```bash
+./linux/build.sh     # runs the engine tests on .NET, writes dist/WiFile-<version>-x86_64.AppImage and -aarch64.AppImage
+```
+
 Set `WIFILE_MAC_IDENTITY` to a "Developer ID Application" identity to sign with the hardened runtime, and `WIFILE_NOTARY_PROFILE` to a `notarytool` keychain profile to notarize; otherwise the app is ad-hoc signed. Test a second instance with `open -n out/mac/WiFile.app --args --profile B`.
 
 Layout:
@@ -120,11 +145,10 @@ Layout:
 - `src/WiFile/UI`: Windows UI (embedded Explorer via `IExplorerBrowser`, chat panel, tray).
 - `tests/WiFile.Tests`: end-to-end test with 3 real nodes over loopback.
 - `installer/WiFile.iss`: Inno Setup script.
-- `mac/`: the macOS app. `Sources/WiFileCore` is a Swift port of the engine that speaks the same wire protocol (beacons, JSON frames, index format, fingerprints); `Sources/WiFile` is the SwiftUI/AppKit UI; `Tests/WiFileTests` is the same end-to-end test plus wire-format checks.
-
-## Linux
-
-There's no Linux app yet. The protocol is a simple JSON-and-bytes format over UDP/TCP (the .NET engine in `Core/` and the Swift engine in `mac/` are two implementations of it), so a Linux front end, such as a headless sync daemon or a GTK UI, can interoperate with Windows PCs and Macs.
+- `src/WiFile.Linux`: the Linux app (Avalonia UI). It compiles the same `Core/` files on .NET 10, with `Compat/` standing in for the .NET Framework-only JSON serializer.
+- `tests/WiFile.Tests.Net`: the same end-to-end test, run on modern .NET (macOS/Linux).
+- `linux/build.sh`: builds and packages the AppImages.
+- `mac/`: the macOS app. `Sources/WiFileCore` is a Swift port of the engine that speaks the same wire protocol (beacons, JSON frames, index format, fingerprints); `Sources/WiFile` is the SwiftUI/AppKit UI; `Tests/WiFileTests` is the same end-to-end test plus wire-format checks and, with `WIFILE_INTEROP` set, a live test against the C# engine.
 
 ## License
 
