@@ -66,6 +66,20 @@ Installing from the [Microsoft Store](https://apps.microsoft.com/detail/XP99DGK8
 
 Once WiFile runs on one PC, send the installer to the others through WiFile's chat. Files received over WiFile don't carry the "downloaded from the internet" mark, so they open without the warning.
 
+## macOS
+
+WiFile also runs on Macs (macOS 13 Ventura or later, Apple silicon and Intel). Macs and Windows PCs on the same network share the same folder and chat; there's no difference between them on the network.
+
+- Open `WiFile-<version>-mac.dmg` and drag WiFile to Applications.
+- The shared folder is `~/WiFile`, and received chat files go to `~/Downloads/WiFile`.
+- The left pane is a file browser for the shared folder: drag files in and out (to and from Finder), double-click to open, right-click to rename, copy, move to the Trash or show in Finder. ⌘V pastes files, or an image or text from the clipboard as a new file. **Open in Finder** shows the real folder.
+- Closing the window keeps WiFile syncing from the menu bar (the Wi-Fi icon). It starts at login by default; turn that off from the WiFile menu or the menu bar icon.
+- Files removed or overwritten by another device go to the Mac's Trash.
+- The first time, macOS asks to let WiFile find devices on your local network. Click **Allow**, or nothing will sync. If the macOS firewall is on, also allow incoming connections for WiFile (it still works if you don't, just through a detour).
+- Names must work on Windows too, so files whose names contain `\ / : * ? " < > |` or end in a dot or space stay on the Mac and aren't shared.
+
+**"WiFile can't be opened because Apple cannot check it"**: the DMG isn't signed with an Apple Developer ID yet. Right-click WiFile in Applications, choose **Open**, then **Open** again (or on macOS 15+, go to System Settings › Privacy & Security and click **Open Anyway**). As on Windows, a copy received through WiFile's chat doesn't carry the quarantine mark.
+
 ## Security note
 
 Anyone on the same network who runs WiFile can read and change the shared folder and chat with you. That's the point of "no passwords", so use it on networks you trust (home, office, lab).
@@ -92,16 +106,25 @@ Without a certificate, the build still works and just warns that the output is u
 
 Run a second isolated instance on one PC for testing with `WiFile.exe --profile B`.
 
+**macOS** (needs the Xcode Command Line Tools, Swift 5.9+):
+
+```bash
+./mac/build.sh       # runs the end-to-end tests, builds a universal WiFile.app, writes dist/WiFile-<version>-mac.dmg
+```
+
+Set `WIFILE_MAC_IDENTITY` to a "Developer ID Application" identity to sign with the hardened runtime, and `WIFILE_NOTARY_PROFILE` to a `notarytool` keychain profile to notarize; otherwise the app is ad-hoc signed. Test a second instance with `open -n out/mac/WiFile.app --args --profile B`.
+
 Layout:
 
-- `src/WiFile/Core`: platform-neutral engine (discovery, wire protocol, sync, chat). It has no UI dependencies, so it can be reused by a future Linux front end.
+- `src/WiFile/Core`: platform-neutral engine (discovery, wire protocol, sync, chat). It has no UI dependencies, so it can be reused by other front ends.
 - `src/WiFile/UI`: Windows UI (embedded Explorer via `IExplorerBrowser`, chat panel, tray).
 - `tests/WiFile.Tests`: end-to-end test with 3 real nodes over loopback.
 - `installer/WiFile.iss`: Inno Setup script.
+- `mac/`: the macOS app. `Sources/WiFileCore` is a Swift port of the engine that speaks the same wire protocol (beacons, JSON frames, index format, fingerprints); `Sources/WiFile` is the SwiftUI/AppKit UI; `Tests/WiFileTests` is the same end-to-end test plus wire-format checks.
 
 ## Linux
 
-The Windows app is the supported target. The engine in `Core/` is plain .NET with a simple JSON-and-bytes TCP protocol, so a Linux front end, such as a headless sync daemon or a GTK UI, can interoperate with Windows PCs.
+There's no Linux app yet. The protocol is a simple JSON-and-bytes format over UDP/TCP (the .NET engine in `Core/` and the Swift engine in `mac/` are two implementations of it), so a Linux front end, such as a headless sync daemon or a GTK UI, can interoperate with Windows PCs and Macs.
 
 ## License
 
