@@ -7,7 +7,7 @@
     <Nullable>disable</Nullable>
     <AssemblyName>WiFile</AssemblyName>
     <RootNamespace>WiFile.Linux</RootNamespace>
-    <Version>1.2.2</Version>
+    <Version>1.2.3</Version>
     <Product>WiFile</Product>
     <Description>WiFile - share files and chat with computers on the same Wi-Fi</Description>
     <Copyright>Copyright (C) 2026 shahin. Licensed under the GNU GPL v3.</Copyright>
