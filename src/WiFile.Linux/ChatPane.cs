@@ -103,7 +103,12 @@ namespace WiFile.Linux
                 e.DragEffects = e.Data.Contains(DataFormats.Files) ? DragDropEffects.Copy : DragDropEffects.None;
                 _dropHint.IsVisible = e.DragEffects != DragDropEffects.None;
             });
-            AddHandler(DragDrop.DragLeaveEvent, (s, e) => _dropHint.IsVisible = false);
+            AddHandler(DragDrop.DragLeaveEvent, (s, e) =>
+            {
+                // DragLeave also fires when moving between child controls: only hide when really leaving.
+                var p = e.GetPosition(this);
+                if (p.X <= 0 || p.Y <= 0 || p.X >= Bounds.Width || p.Y >= Bounds.Height) _dropHint.IsVisible = false;
+            });
             AddHandler(DragDrop.DropEvent, (s, e) =>
             {
                 _dropHint.IsVisible = false;

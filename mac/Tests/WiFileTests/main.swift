@@ -218,6 +218,11 @@ if let cmd = ProcessInfo.processInfo.environment["WIFILE_INTEROP"] {
     let dotnetId = e.peers.first { $0.name == "DotNet" }?.id
     let hi = e.chat.sendText("ping ✓", to: dotnetId)
     check("chat both ways with C#") { rgate.lock(); defer { rgate.unlock() }; return echoes.contains("echo: ping ✓") && hi.status == "Delivered" }
+    let song = e.chat.sendFile(att, to: dotnetId)
+    check("chat file Mac -> C#", timeout: 30) {
+        FileStat.of(dir + "/received/song.mp3")?.size == 3_000_000 && song.status == "Delivered"
+    }
+    if song.status != "Delivered" { print("      status: \(song.status ?? "-")") }
     e.stop()
     proc.terminate()
     proc.waitUntilExit()

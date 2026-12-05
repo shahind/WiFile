@@ -16,6 +16,8 @@ namespace WiFile.Linux
         readonly ChatPane _chat;
         readonly TextBlock _status, _peers;
         readonly Border _banner;
+        readonly TextBlock _bannerText;
+        readonly Button _allow;
         public bool AllowClose;
         bool _trayHintShown;
 
@@ -49,6 +51,7 @@ namespace WiFile.Linux
                     menu.Items.Add(inMenu);
                 }
                 menu.Items.Add(Ui.Item("Change my name…", () => _ = _chat.Rename()));
+                menu.Items.Add(Ui.Item("Allow WiFile through the firewall…", () => _ = AllowThroughFirewall()));
                 menu.Items.Add(new Separator());
                 menu.Items.Add(Ui.Item("Open shared folder", () => Platform.Open(node.Config.SharedDir)));
                 menu.Items.Add(Ui.Item("Open received files", () => { Directory.CreateDirectory(node.Config.ReceiveDir); Platform.Open(node.Config.ReceiveDir); }));
@@ -66,13 +69,23 @@ namespace WiFile.Linux
                 IsVisible = false,
                 Background = new SolidColorBrush(Color.FromArgb(40, 255, 160, 0)),
                 Padding = new Thickness(10, 6),
-                Child = new TextBlock
-                {
-                    TextWrapping = TextWrapping.Wrap,
-                    Text = "Other computers can't connect to this one directly, so transfers take a detour. If a firewall is on, allow WiFile, e.g.: sudo ufw allow 45877:45878/udp && sudo ufw allow 45878/tcp",
-                },
             };
-            node.Connector.InboundBlocked += () => Dispatcher.UIThread.Post(() => _banner.IsVisible = true);
+            _bannerText = new TextBlock { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+            _allow = new Button { Content = "Allow WiFile", Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            _allow.Click += async (s, e) => await AllowThroughFirewall();
+            var bannerRow = new DockPanel();
+            DockPanel.SetDock(_allow, Dock.Right);
+            bannerRow.Children.Add(_allow);
+            bannerRow.Children.Add(_bannerText);
+            _banner.Child = bannerRow;
+            Firewall.DataDir = node.Config.DataDir;
+            node.Connector.InboundBlocked += () => Dispatcher.UIThread.Post(() => ShowFirewallBanner(blocked: true));
+            // A firewall drops the discovery beacons silently, so check for one up front.
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                if (Firewall.NeedsRule(node.Config.DiscoveryPort, node.Server.Port))
+                    Dispatcher.UIThread.Post(() => ShowFirewallBanner(blocked: false));
+            });
 
             // ---- status bar
             _status = new TextBlock { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
@@ -107,6 +120,37 @@ namespace WiFile.Linux
             node.Discovery.PeersChanged += () => Dispatcher.UIThread.Post(ShowPeers);
             ShowStatus(node.Sync.CurrentStatus);
             ShowPeers();
+        }
+
+        void ShowFirewallBanner(bool blocked)
+        {
+            var kind = Firewall.Detect();
+            _allow.IsVisible = kind != Firewall.Kind.None;
+            _bannerText.Text = kind != Firewall.Kind.None
+                ? "The firewall on this computer blocks WiFile, so other computers can't find it or send to it directly."
+                : "Other computers can't connect to this one directly, so transfers take a detour. If a firewall is on, allow UDP ports "
+                  + $"{_node.Config.DiscoveryPort} and {_node.Server.Port}, and TCP port {_node.Server.Port}.";
+            _banner.IsVisible = true;
+        }
+
+        async System.Threading.Tasks.Task AllowThroughFirewall()
+        {
+            if (Firewall.Detect() == Firewall.Kind.None)
+            {
+                await Ui.Message(this, "No firewall found", "WiFile didn't find firewalld or ufw running on this computer, so there is nothing to allow."
+                    + $"\n\nIf you use another firewall, allow UDP ports {_node.Config.DiscoveryPort} and {_node.Server.Port}, and TCP port {_node.Server.Port}.");
+                return;
+            }
+            _allow.IsEnabled = false;
+            var err = await Firewall.AllowAsync(_node.Config.DiscoveryPort, _node.Server.Port);
+            _allow.IsEnabled = true;
+            if (err == null)
+            {
+                _banner.IsVisible = false;
+                _node.Discovery.Announce();
+            }
+            else if (err != "cancelled")
+                await Ui.Message(this, "Couldn't change the firewall", err);
         }
 
         void ShowStatus(SyncStatus st) => _status.Text = (st.Busy ? "⟳  " : "✓  ") + st.Text;

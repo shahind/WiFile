@@ -35,6 +35,9 @@ for arch in x86_64 aarch64; do
     mkdir -p "$APPDIR/usr/bin"
     dotnet publish "$ROOT/src/WiFile.Linux" -c Release -r "$rid" --self-contained true -p:Version="$VERSION" \
         -o "$APPDIR/usr/bin" -v q -nologo
+    # Debugger, tracing, crash-dump and alternative-GC pieces of the runtime: never used by WiFile.
+    (cd "$APPDIR/usr/bin" && rm -f createdump libmscordaccore.so libmscordbi.so libcoreclrtraceptprovider.so \
+        libclrgc.so libclrgcexp.so *.pdb *.dbg)
 
     cat > "$APPDIR/AppRun" <<'EOF'
 #!/bin/sh
@@ -63,7 +66,7 @@ EOF
     [[ -s "$runtime" ]] || curl -fsSL -o "$runtime" "$RUNTIME_URL/runtime-$arch"
 
     echo "== Packaging $arch AppImage"
-    mksquashfs "$APPDIR" "$OUT/$arch/root.squashfs" -root-owned -noappend -comp zstd -no-xattrs -quiet
+    mksquashfs "$APPDIR" "$OUT/$arch/root.squashfs" -root-owned -noappend -comp zstd -Xcompression-level 22 -b 1M -no-xattrs -quiet
     IMG="$ROOT/dist/WiFile-$VERSION-$arch.AppImage"
     cat "$runtime" "$OUT/$arch/root.squashfs" > "$IMG"
     chmod +x "$IMG"

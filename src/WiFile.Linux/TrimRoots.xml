@@ -1,0 +1,6 @@
+<linker>
+  <assembly fullname="WiFile">
+    <type fullname="WiFile.Core.ChatMessage" preserve="all" />
+    <type fullname="WiFile.Core.Settings" preserve="all" />
+  </assembly>
+</linker>

@@ -42,6 +42,9 @@ namespace WiFile.Linux
         readonly TextBlock _empty;
         bool _reloadQueued;
         Point? _pressAt;
+        FileRow _pressRow;        // row pressed while part of a multi-selection: select it alone on release
+        bool _dragging;           // a drag started from this list is in progress
+        Panel _dropRow;           // folder row highlighted as the drop target
 
         Window Owner => (Window)TopLevel.GetTopLevel(this);
 
@@ -93,9 +96,23 @@ namespace WiFile.Linux
             _list.ContextMenu.Opening += (s, e) => BuildMenu(_list.ContextMenu);
             _list.AddHandler(PointerPressedEvent, (s, e) =>
             {
-                if (e.GetCurrentPoint(_list).Properties.IsLeftButtonPressed) _pressAt = e.GetPosition(_list);
+                _pressAt = null; _pressRow = null;
+                // Only a press on a row can start a drag (not the scroll bar or the empty area).
+                if (!e.GetCurrentPoint(_list).Properties.IsLeftButtonPressed || !(RowAt(e.Source)?.Tag is FileRow r)) return;
+                _pressAt = e.GetPosition(_list);
+                // Pressing a row that's already part of a multi-selection keeps the selection, so all of it
+                // can be dragged; a plain click (no drag) selects just that row on release.
+                if (e.KeyModifiers == KeyModifiers.None && e.ClickCount == 1 && _list.SelectedItems.Count > 1 && _list.SelectedItems.Contains(r))
+                {
+                    _pressRow = r;
+                    e.Handled = true;
+                }
             }, RoutingStrategies.Tunnel);
-            _list.AddHandler(PointerReleasedEvent, (s, e) => _pressAt = null, RoutingStrategies.Tunnel);
+            _list.AddHandler(PointerReleasedEvent, (s, e) =>
+            {
+                if (_pressRow != null) { _list.SelectedItems.Clear(); _list.SelectedItem = _pressRow; }
+                _pressAt = null; _pressRow = null;
+            }, RoutingStrategies.Tunnel);
             _list.PointerMoved += OnPointerMoved;
 
             _empty = new TextBlock
@@ -110,12 +127,14 @@ namespace WiFile.Linux
             Children.Add(area);
 
             DragDrop.SetAllowDrop(this, true);
-            AddHandler(DragDrop.DragOverEvent, (s, e) =>
+            AddHandler(DragDrop.DragEnterEvent, OnDragOver);
+            AddHandler(DragDrop.DragOverEvent, OnDragOver);
+            AddHandler(DragDrop.DragLeaveEvent, (s, e) =>
             {
-                e.DragEffects = e.Data.Contains(DataFormats.Files) ? DragDropEffects.Copy : DragDropEffects.None;
-                _dropHint.IsVisible = e.DragEffects != DragDropEffects.None;
+                // DragLeave also fires when moving between child controls: only clear when really leaving.
+                var p = e.GetPosition(this);
+                if (p.X <= 0 || p.Y <= 0 || p.X >= Bounds.Width || p.Y >= Bounds.Height) ClearDropFeedback();
             });
-            AddHandler(DragDrop.DragLeaveEvent, (s, e) => _dropHint.IsVisible = false);
             AddHandler(DragDrop.DropEvent, OnDrop);
 
             _node.Sync.ItemChanged += (path, isDir, removed) => Dispatcher.UIThread.Post(QueueReload);
@@ -175,7 +194,7 @@ namespace WiFile.Linux
                 };
                 b.Click += (s, e) => Navigate(dir);
                 DragDrop.SetAllowDrop(b, true);
-                b.AddHandler(DragDrop.DropEvent, async (s, e) => { e.Handled = true; Import(await PathsFrom(e.Data), dir); });
+                b.AddHandler(DragDrop.DropEvent, async (s, e) => { e.Handled = true; ClearDropFeedback(); Import(await PathsFrom(e.Data), dir); });
                 _crumbs.Children.Add(b);
             }
         }
@@ -401,18 +420,69 @@ namespace WiFile.Linux
             return data.GetFiles()?.Select(f => f.TryGetLocalPath()).Where(p => p != null).ToList() ?? new List<string>();
         }
 
-        async void OnDrop(object sender, DragEventArgs e)
+        /// <summary>The row (the Grid tagged with its FileRow) that contains a hit-tested element, if any.</summary>
+        static Panel RowAt(object source)
+        {
+            for (var v = source as Visual; v != null; v = v.GetVisualParent())
+                if (v is Panel p && p.Tag is FileRow) return p;
+            return null;
+        }
+
+        /// <summary>The folder a drop at this point goes into: a folder row under the pointer, else the open folder.</summary>
+        string DropTarget(DragEventArgs e, out Panel row)
+        {
+            row = RowAt(e.Source);
+            if (row?.Tag is FileRow r && r.IsDir && !(_dragging && _list.SelectedItems.Contains(r))) return r.Path;
+            row = null;
+            return _folder;
+        }
+
+        void OnDragOver(object sender, DragEventArgs e)
+        {
+            if (!e.Data.Contains(DataFormats.Files)) { e.DragEffects = DragDropEffects.None; ClearDropFeedback(); return; }
+            var target = DropTarget(e, out var row);
+            // Files dragged from this list move between folders; dropping them where they already are does nothing.
+            if (_dragging)
+                e.DragEffects = target == _folder ? DragDropEffects.None : DragDropEffects.Move;
+            else
+                e.DragEffects = DragDropEffects.Copy;
+            if (_dropRow != row)
+            {
+                if (_dropRow != null) _dropRow.Background = Brushes.Transparent;
+                _dropRow = row;
+                if (row != null) row.Background = new SolidColorBrush(Color.FromArgb(70, 0x2F, 0x7B, 0xF5));
+            }
+            _dropHint.IsVisible = e.DragEffects != DragDropEffects.None && row == null && !_dragging;
+            e.Handled = true;
+        }
+
+        void ClearDropFeedback()
         {
             _dropHint.IsVisible = false;
-            var target = _folder;
-            // Dropped onto a folder row: put it inside that folder.
-            if (e.Source is Visual v && v.FindAncestorOfType<Grid>(true) is Grid g && g.Tag is FileRow r && r.IsDir) target = r.Path;
+            if (_dropRow != null) _dropRow.Background = Brushes.Transparent;
+            _dropRow = null;
+        }
+
+        async void OnDrop(object sender, DragEventArgs e)
+        {
+            var target = DropTarget(e, out _);
+            ClearDropFeedback();
+            if (_dragging && target == _folder) return;
             Import(await PathsFrom(e.Data), target);
         }
 
-        /// <summary>Copies files into the share (moves, if they're already inside it).</summary>
-        void Import(List<string> paths, string target)
+        /// <summary>Copies files into the share (moves, if they're already inside it), off the UI thread.</summary>
+        async void Import(List<string> paths, string target)
         {
+            if (paths.Count == 0) return;
+            var errors = await Task.Run(() => ImportNow(paths, target));
+            Reload();
+            foreach (var (name, msg) in errors.Take(3)) await Ui.Message(Owner, "Could not copy " + name, msg);
+        }
+
+        List<(string, string)> ImportNow(List<string> paths, string target)
+        {
+            var errors = new List<(string, string)>();
             foreach (var src in paths)
             {
                 var s = src.TrimEnd('/');
@@ -433,9 +503,9 @@ namespace WiFile.Linux
                         if (inside) File.Move(s, dest); else File.Copy(s, dest);
                     }
                 }
-                catch (Exception ex) { _ = Ui.Message(Owner, "Could not copy " + name, ex.Message); }
+                catch (Exception ex) { errors.Add((name, ex.Message)); }
             }
-            Reload();
+            return errors;
         }
 
         static void CopyDir(string src, string dest)
@@ -451,6 +521,7 @@ namespace WiFile.Linux
             var d = e.GetPosition(_list) - _pressAt.Value;
             if (Math.Abs(d.X) + Math.Abs(d.Y) < 8) return;
             _pressAt = null;
+            _pressRow = null;
             var sel = Selected();
             if (sel.Count == 0) return;
             var top = TopLevel.GetTopLevel(this);
@@ -463,8 +534,10 @@ namespace WiFile.Linux
             }
             var data = new DataObject();
             data.Set(DataFormats.Files, items);
+            _dragging = true;
             try { await DragDrop.DoDragDrop(e, data, DragDropEffects.Copy | DragDropEffects.Move); }
             catch (Exception ex) { Log.Error("drag", ex); }
+            finally { _dragging = false; ClearDropFeedback(); }
         }
     }
 }
