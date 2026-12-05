@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -57,11 +58,11 @@ namespace WiFile.Linux
 
             // ---- composer
             _to = new ComboBox { MinWidth = 180 };
-            _to.SelectionChanged += (s, e) => _input.Watermark = "Message " + ((_to.SelectedItem as Target)?.Name ?? "Everyone");
+            _to.SelectionChanged += (s, e) => _input.PlaceholderText = "Message " + ((_to.SelectedItem as Target)?.Name ?? "Everyone");
             _input = new TextBox
             {
                 AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxHeight = 120,
-                Watermark = "Message Everyone",
+                PlaceholderText = "Message Everyone",
             };
             _input.AddHandler(KeyDownEvent, OnInputKey, RoutingStrategies.Tunnel);
             var send = Ui.IconButton(Ui.SendIcon, "Send (Enter)", SendText);
@@ -100,7 +101,7 @@ namespace WiFile.Linux
             DragDrop.SetAllowDrop(this, true);
             AddHandler(DragDrop.DragOverEvent, (s, e) =>
             {
-                e.DragEffects = e.Data.Contains(DataFormats.Files) ? DragDropEffects.Copy : DragDropEffects.None;
+                e.DragEffects = e.DataTransfer.Contains(DataFormat.File) ? DragDropEffects.Copy : DragDropEffects.None;
                 _dropHint.IsVisible = e.DragEffects != DragDropEffects.None;
             });
             AddHandler(DragDrop.DragLeaveEvent, (s, e) =>
@@ -112,7 +113,7 @@ namespace WiFile.Linux
             AddHandler(DragDrop.DropEvent, (s, e) =>
             {
                 _dropHint.IsVisible = false;
-                SendPaths(e.Data.GetFiles()?.Select(f => f.TryGetLocalPath()).Where(p => p != null).ToList());
+                SendPaths(e.DataTransfer.TryGetFiles()?.Select(f => f.TryGetLocalPath()).Where(p => p != null).ToList());
             });
 
             _node.Chat.MessageReceived += m => Dispatcher.UIThread.Post(() => { Add(m); Notify(m); });
@@ -167,7 +168,7 @@ namespace WiFile.Linux
                 var clip = TopLevel.GetTopLevel(this).Clipboard;
                 try
                 {
-                    if (await clip.GetDataAsync(DataFormats.Files) is IEnumerable<IStorageItem> items)
+                    if (await clip.TryGetFilesAsync() is IEnumerable<IStorageItem> items)
                     {
                         var paths = items.Select(i => i.TryGetLocalPath()).Where(p => p != null).ToList();
                         if (paths.Count > 0) { e.Handled = true; SendPaths(paths); }

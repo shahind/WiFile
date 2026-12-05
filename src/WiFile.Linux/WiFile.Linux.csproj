@@ -16,8 +16,6 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <DebugType>none</DebugType>
     <BuiltInComInteropSupport>false</BuiltInComInteropSupport>
-    <!-- Avalonia 11.3 marks the drag/drop and clipboard APIs obsolete in favour of 12-style ones; they still work. -->
-    <NoWarn>$(NoWarn);CS0618</NoWarn>
   </PropertyGroup>
   <!-- Size: a self-contained .NET app carries its runtime, so cut everything WiFile doesn't use. -->
   <PropertyGroup>
@@ -40,10 +38,12 @@
     <TrimmerRootDescriptor Include="TrimRoots.xml" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Avalonia" Version="11.3.23" />
-    <!-- X11 + Skia only (Avalonia.Desktop would also bring the Windows and macOS back ends). -->
-    <PackageReference Include="Avalonia.X11" Version="11.3.23" />
-    <PackageReference Include="Avalonia.Skia" Version="11.3.23" />
-    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
+    <PackageReference Include="Avalonia" Version="12.2.1" />
+    <!-- Avalonia 12: its X11 back end speaks XDND, so files can be dragged to and from other apps.
+         X11 + Skia only (Avalonia.Desktop would also bring the Windows and macOS back ends). -->
+    <PackageReference Include="Avalonia.X11" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Skia" Version="12.2.1" />
+    <PackageReference Include="Avalonia.HarfBuzz" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
   </ItemGroup>
 </Project>

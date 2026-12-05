@@ -8,6 +8,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -42,6 +43,7 @@ namespace WiFile.Linux
         readonly TextBlock _empty;
         bool _reloadQueued;
         Point? _pressAt;
+        PointerPressedEventArgs _pressArgs;
         FileRow _pressRow;        // row pressed while part of a multi-selection: select it alone on release
         bool _dragging;           // a drag started from this list is in progress
         Panel _dropRow;           // folder row highlighted as the drop target
@@ -100,6 +102,7 @@ namespace WiFile.Linux
                 // Only a press on a row can start a drag (not the scroll bar or the empty area).
                 if (!e.GetCurrentPoint(_list).Properties.IsLeftButtonPressed || !(RowAt(e.Source)?.Tag is FileRow r)) return;
                 _pressAt = e.GetPosition(_list);
+                _pressArgs = e;               // a drag has to be started with the press event
                 // Pressing a row that's already part of a multi-selection keeps the selection, so all of it
                 // can be dragged; a plain click (no drag) selects just that row on release.
                 if (e.KeyModifiers == KeyModifiers.None && e.ClickCount == 1 && _list.SelectedItems.Count > 1 && _list.SelectedItems.Contains(r))
@@ -194,7 +197,7 @@ namespace WiFile.Linux
                 };
                 b.Click += (s, e) => Navigate(dir);
                 DragDrop.SetAllowDrop(b, true);
-                b.AddHandler(DragDrop.DropEvent, async (s, e) => { e.Handled = true; ClearDropFeedback(); Import(await PathsFrom(e.Data), dir); });
+                b.AddHandler(DragDrop.DropEvent, (s, e) => { e.Handled = true; ClearDropFeedback(); Import(PathsFrom(e.DataTransfer), dir); });
                 _crumbs.Children.Add(b);
             }
         }
@@ -377,10 +380,7 @@ namespace WiFile.Linux
                                             : await top.StorageProvider.TryGetFileFromPathAsync(r.Path);
                 if (item != null) items.Add(item);
             }
-            var data = new DataObject();
-            data.Set(DataFormats.Files, items);
-            data.Set(DataFormats.Text, string.Join("\n", rows.Select(r => r.Path)));
-            await top.Clipboard.SetDataObjectAsync(data);
+            await top.Clipboard.SetFilesAsync(items);
         }
 
         /// <summary>Paste files, or text from the clipboard as a new file.</summary>
@@ -390,11 +390,11 @@ namespace WiFile.Linux
             var paths = new List<string>();
             try
             {
-                if (await clip.GetDataAsync(DataFormats.Files) is IEnumerable<IStorageItem> items)
+                if (await clip.TryGetFilesAsync() is IEnumerable<IStorageItem> items)
                     paths.AddRange(items.Select(i => i.TryGetLocalPath()).Where(p => p != null));
             }
             catch { }
-            var text = paths.Count == 0 ? await clip.GetTextAsync() : null;
+            var text = paths.Count == 0 ? await clip.TryGetTextAsync() : null;
             if (paths.Count == 0 && !string.IsNullOrEmpty(text))
             {
                 // A list of files copied as text (file:// URIs or paths)?
@@ -414,10 +414,10 @@ namespace WiFile.Linux
 
         // ------------------------------------------------------------------ drag and drop
 
-        static async Task<List<string>> PathsFrom(IDataObject data)
+        /// <summary>Local paths of dropped files. Read during the drop event: the data is gone once it returns.</summary>
+        static List<string> PathsFrom(IDataTransfer data)
         {
-            await Task.Yield();
-            return data.GetFiles()?.Select(f => f.TryGetLocalPath()).Where(p => p != null).ToList() ?? new List<string>();
+            return data.TryGetFiles()?.Select(f => f.TryGetLocalPath()).Where(p => p != null).ToList() ?? new List<string>();
         }
 
         /// <summary>The row (the Grid tagged with its FileRow) that contains a hit-tested element, if any.</summary>
@@ -439,7 +439,7 @@ namespace WiFile.Linux
 
         void OnDragOver(object sender, DragEventArgs e)
         {
-            if (!e.Data.Contains(DataFormats.Files)) { e.DragEffects = DragDropEffects.None; ClearDropFeedback(); return; }
+            if (!e.DataTransfer.Contains(DataFormat.File)) { e.DragEffects = DragDropEffects.None; ClearDropFeedback(); return; }
             var target = DropTarget(e, out var row);
             // Files dragged from this list move between folders; dropping them where they already are does nothing.
             if (_dragging)
@@ -463,12 +463,12 @@ namespace WiFile.Linux
             _dropRow = null;
         }
 
-        async void OnDrop(object sender, DragEventArgs e)
+        void OnDrop(object sender, DragEventArgs e)
         {
             var target = DropTarget(e, out _);
             ClearDropFeedback();
             if (_dragging && target == _folder) return;
-            Import(await PathsFrom(e.Data), target);
+            Import(PathsFrom(e.DataTransfer), target);
         }
 
         /// <summary>Copies files into the share (moves, if they're already inside it), off the UI thread.</summary>
@@ -520,7 +520,8 @@ namespace WiFile.Linux
             if (_pressAt == null || !e.GetCurrentPoint(_list).Properties.IsLeftButtonPressed) return;
             var d = e.GetPosition(_list) - _pressAt.Value;
             if (Math.Abs(d.X) + Math.Abs(d.Y) < 8) return;
-            _pressAt = null;
+            var press = _pressArgs;
+            _pressAt = null; _pressArgs = null;
             _pressRow = null;
             var sel = Selected();
             if (sel.Count == 0) return;
@@ -532,10 +533,11 @@ namespace WiFile.Linux
                                             : await top.StorageProvider.TryGetFileFromPathAsync(r.Path);
                 if (item != null) items.Add(item);
             }
-            var data = new DataObject();
-            data.Set(DataFormats.Files, items);
+            if (items.Count == 0 || press == null) return;
+            var data = new DataTransfer();
+            foreach (var item in items) data.Add(DataTransferItem.CreateFile(item));
             _dragging = true;
-            try { await DragDrop.DoDragDrop(e, data, DragDropEffects.Copy | DragDropEffects.Move); }
+            try { await DragDrop.DoDragDropAsync(press, data, DragDropEffects.Copy | DragDropEffects.Move); }
             catch (Exception ex) { Log.Error("drag", ex); }
             finally { _dragging = false; ClearDropFeedback(); }
         }
